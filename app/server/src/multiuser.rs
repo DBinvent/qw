@@ -18,6 +18,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use axum::extract::{ConnectInfo, State};
+use axum::Extension;
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
@@ -26,8 +27,8 @@ use qw_client_core::negotiation::{AcceptArgs, AnnotateArgs, CounterArgs, Propose
 use qw_client_core::profile::ProfileEdit;
 use qw_client_core::{taxonomy, ClientPrefs, HttpMailbox, PropagationConfigWire, Session};
 use qw_protocol::identity::Identity;
-use rand::rngs::OsRng;
-use rand::RngCore;
+use rand::rngs::SysRng;
+use rand::TryRng;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -470,10 +471,11 @@ struct AuthBody {
 async fn register(
     State(web): State<Arc<MuWeb>>,
     headers: HeaderMap,
-    connect: Option<ConnectInfo<SocketAddr>>,
+    // axum 0.8 takes an Option of an extractor that may be absent: ConnectInfo through Extension
+    connect: Option<Extension<ConnectInfo<SocketAddr>>>,
     Json(b): Json<AuthBody>,
 ) -> Response {
-    let ip = client_ip(&headers, connect);
+    let ip = client_ip(&headers, connect.map(|Extension(c)| c));
     if let Err(r) = web
         .limiter
         .check(&format!("register:ip:{ip}"), REGISTER_LIMIT, REGISTER_WINDOW)
@@ -493,10 +495,11 @@ async fn register(
 async fn login(
     State(web): State<Arc<MuWeb>>,
     headers: HeaderMap,
-    connect: Option<ConnectInfo<SocketAddr>>,
+    // axum 0.8 takes an Option of an extractor that may be absent: ConnectInfo through Extension
+    connect: Option<Extension<ConnectInfo<SocketAddr>>>,
     Json(b): Json<AuthBody>,
 ) -> Response {
-    let ip = client_ip(&headers, connect);
+    let ip = client_ip(&headers, connect.map(|Extension(c)| c));
     if let Err(r) = web
         .limiter
         .check(&format!("login:ip:{ip}"), LOGIN_IP_LIMIT, LOGIN_WINDOW)
@@ -872,7 +875,7 @@ fn unlock_err(e: UnlockError) -> ApiError {
 /// paper once, entered verbatim at the sign-in box like any passphrase.
 fn generate_recovery_code() -> String {
     let mut raw = [0u8; 16];
-    OsRng.fill_bytes(&mut raw);
+    SysRng.try_fill_bytes(&mut raw).expect("the OS random source");
     let hex = hex::encode(raw);
     hex.as_bytes()
         .chunks(8)
@@ -1348,7 +1351,7 @@ where
 
 fn new_token() -> String {
     let mut raw = [0u8; 32];
-    OsRng.fill_bytes(&mut raw);
+    SysRng.try_fill_bytes(&mut raw).expect("the OS random source");
     hex::encode(raw)
 }
 

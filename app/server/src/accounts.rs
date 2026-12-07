@@ -26,8 +26,8 @@ use blake2::digest::Mac;
 use blake2::Blake2bMac;
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{Key, XChaCha20Poly1305, XNonce};
-use rand::rngs::OsRng;
-use rand::RngCore;
+use rand::rngs::SysRng;
+use rand::TryRng;
 use sqlx::postgres::{PgPoolOptions, PgRow};
 use sqlx::types::Json;
 use sqlx::{PgPool, Row};
@@ -194,7 +194,7 @@ pub fn normalize_email(raw: &str) -> Result<String, AccountError> {
 pub fn generate_email_code() -> String {
     loop {
         let mut bytes = [0u8; 4];
-        OsRng.fill_bytes(&mut bytes);
+        SysRng.try_fill_bytes(&mut bytes).expect("the OS random source");
         let n = u32::from_le_bytes(bytes);
         // 4_294_000_000 is the largest multiple of 1_000_000 below u32::MAX.
         if n < 4_294_000_000 {
@@ -206,7 +206,7 @@ pub fn generate_email_code() -> String {
 /// Keyed purely by `server_key` — nothing column-specific in here, the
 /// domain separation lives entirely in `row_aad`'s tag.
 fn server_field_aead(server_key: &[u8; SERVER_KEY_LEN]) -> XChaCha20Poly1305 {
-    XChaCha20Poly1305::new(Key::from_slice(server_key))
+    XChaCha20Poly1305::new(&Key::try_from(&(server_key)[..]).expect("a 32-byte key"))
 }
 
 /// `domain` (a `*_AAD` constant) plus the row's own `account_id`, so a
@@ -225,11 +225,11 @@ fn seal_field(
     plaintext: &str,
 ) -> Vec<u8> {
     let mut nonce = [0u8; XNONCE_LEN];
-    OsRng.fill_bytes(&mut nonce);
+    SysRng.try_fill_bytes(&mut nonce).expect("the OS random source");
     let aad = row_aad(domain, account_id);
     let mut ct = server_field_aead(server_key)
         .encrypt(
-            XNonce::from_slice(&nonce),
+            &XNonce::try_from(&(&nonce)[..]).expect("a 24-byte nonce"),
             Payload {
                 msg: plaintext.as_bytes(),
                 aad: &aad,
@@ -254,7 +254,7 @@ fn open_field(
     let (nonce, ct) = cipher.split_at(XNONCE_LEN);
     let aad = row_aad(domain, account_id);
     let pt = server_field_aead(server_key)
-        .decrypt(XNonce::from_slice(nonce), Payload { msg: ct, aad: &aad })
+        .decrypt(&XNonce::try_from(&(nonce)[..]).expect("a 24-byte nonce"), Payload { msg: ct, aad: &aad })
         .map_err(|_| AccountError::Malformed)?;
     String::from_utf8(pt).map_err(|_| AccountError::Malformed)
 }

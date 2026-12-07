@@ -12,7 +12,7 @@
 //! greedy tag-similarity routing actually needs to outperform blind
 //! flooding.
 
-use rand::Rng;
+use rand::{Rng, RngExt};
 
 use qw_protocol::identity::Identity;
 

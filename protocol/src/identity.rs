@@ -10,7 +10,7 @@
 
 use std::fmt;
 
-use secp256k1::{schnorr, Keypair, PublicKey, XOnlyPublicKey, SECP256K1};
+use secp256k1::{schnorr, Keypair, PublicKey, XOnlyPublicKey};
 
 /// Multicodec varint prefix for `secp256k1-pub` (code 0xe7).
 const SECP256K1_MULTICODEC: [u8; 2] = [0xe7, 0x01];
@@ -42,19 +42,19 @@ pub struct Identity {
 impl Identity {
     /// Generate a fresh random identity.
     pub fn generate() -> Self {
-        let keypair = Keypair::new_global(&mut secp256k1::rand::rng());
+        let keypair = Keypair::new(&mut secp256k1::rand::rng());
         Self { keypair }
     }
 
     /// Restore an identity from a raw 32-byte secret key.
     pub fn from_secret_bytes(bytes: [u8; 32]) -> Result<Self, IdentityError> {
-        let keypair = Keypair::from_seckey_byte_array(SECP256K1, bytes)
+        let keypair = Keypair::from_secret_bytes(bytes)
             .map_err(|_| IdentityError::InvalidSecretKey)?;
         Ok(Self { keypair })
     }
 
     pub fn secret_bytes(&self) -> [u8; 32] {
-        self.keypair.secret_bytes()
+        self.keypair.to_secret_bytes()
     }
 
     /// Full compressed public key — what gets encoded into `did:key`.

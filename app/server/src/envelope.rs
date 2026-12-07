@@ -18,8 +18,8 @@ use std::fmt;
 use argon2::{Algorithm, Argon2, Params, Version};
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{Key, XChaCha20Poly1305, XNonce};
-use rand::rngs::OsRng;
-use rand::RngCore;
+use rand::rngs::SysRng;
+use rand::TryRng;
 use serde::{Deserialize, Serialize};
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
@@ -42,7 +42,7 @@ impl MasterKey {
     /// A fresh master key for a new account.
     pub fn random() -> Self {
         let mut k = [0u8; MASTER_LEN];
-        OsRng.fill_bytes(&mut k);
+        SysRng.try_fill_bytes(&mut k).expect("the OS random source");
         Self(k)
     }
 
@@ -52,17 +52,17 @@ impl MasterKey {
     }
 
     fn aead(&self) -> XChaCha20Poly1305 {
-        XChaCha20Poly1305::new(Key::from_slice(&self.0))
+        XChaCha20Poly1305::new(&Key::try_from(&(&self.0)[..]).expect("a 32-byte key"))
     }
 
     /// Seal a blob under the master key. Output is `nonce || ciphertext`;
     /// `aad` is bound and must match on `open` (pass the `account_id`).
     pub fn seal(&self, plaintext: &[u8], aad: &[u8]) -> Vec<u8> {
         let mut nonce = [0u8; XNONCE_LEN];
-        OsRng.fill_bytes(&mut nonce);
+        SysRng.try_fill_bytes(&mut nonce).expect("the OS random source");
         let mut ct = self
             .aead()
-            .encrypt(XNonce::from_slice(&nonce), Payload { msg: plaintext, aad })
+            .encrypt(&XNonce::try_from(&(&nonce)[..]).expect("a 24-byte nonce"), Payload { msg: plaintext, aad })
             .expect("XChaCha20-Poly1305 encryption of an in-memory buffer cannot fail");
         let mut out = Vec::with_capacity(XNONCE_LEN + ct.len());
         out.extend_from_slice(&nonce);
@@ -78,7 +78,7 @@ impl MasterKey {
         }
         let (nonce, ct) = blob.split_at(XNONCE_LEN);
         self.aead()
-            .decrypt(XNonce::from_slice(nonce), Payload { msg: ct, aad })
+            .decrypt(&XNonce::try_from(&(nonce)[..]).expect("a 24-byte nonce"), Payload { msg: ct, aad })
             .map_err(|_| EnvelopeError::Decrypt)
     }
 }
@@ -96,7 +96,7 @@ struct Kek([u8; KEK_LEN]);
 
 impl Kek {
     fn aead(&self) -> XChaCha20Poly1305 {
-        XChaCha20Poly1305::new(Key::from_slice(&self.0))
+        XChaCha20Poly1305::new(&Key::try_from(&(&self.0)[..]).expect("a 32-byte key"))
     }
 }
 
@@ -128,7 +128,7 @@ impl KdfParams {
     /// fresh random salt.
     pub fn argon2id() -> Self {
         let mut salt = vec![0u8; SALT_LEN];
-        OsRng.fill_bytes(&mut salt);
+        SysRng.try_fill_bytes(&mut salt).expect("the OS random source");
         Self {
             alg: "argon2id".into(),
             m_cost: Params::DEFAULT_M_COST,
@@ -187,11 +187,11 @@ impl Wrapping {
         let kdf = KdfParams::argon2id();
         let kek = derive_kek(secret, &kdf)?;
         let mut nonce = [0u8; XNONCE_LEN];
-        OsRng.fill_bytes(&mut nonce);
+        SysRng.try_fill_bytes(&mut nonce).expect("the OS random source");
         let wrapped = kek
             .aead()
             .encrypt(
-                XNonce::from_slice(&nonce),
+                &XNonce::try_from(&(&nonce)[..]).expect("a 24-byte nonce"),
                 Payload { msg: &master.0, aad: WRAP_AAD },
             )
             .map_err(|_| EnvelopeError::Encrypt)?;
@@ -219,7 +219,7 @@ impl Wrapping {
         let plain = kek
             .aead()
             .decrypt(
-                XNonce::from_slice(&self.nonce),
+                &XNonce::try_from(&(&self.nonce)[..]).expect("a 24-byte nonce"),
                 Payload { msg: &self.wrapped, aad: WRAP_AAD },
             )
             .map_err(|_| EnvelopeError::Decrypt)?;
