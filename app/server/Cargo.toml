@@ -38,7 +38,7 @@ unicode-normalization = "0.1"               # NFC the nickname before hashing
 # same stack as the sibling services (register-bo / dashta): marg reads the
 # connection string from args/env/file, schema_guard_tokio applies
 # accounts.schema.yaml at startup, sqlx runs the queries.
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "json"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "json"] }
 marg = "0.3"
 schema_guard_tokio = "2.5"
 async-trait = "0.1"
