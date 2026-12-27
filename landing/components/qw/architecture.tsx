@@ -2,6 +2,7 @@ import {
   ArrowRight,
   Clock,
   GitBranch,
+  HeartHandshake,
   Inbox,
   KeyRound,
   ListChecks,
@@ -21,9 +22,23 @@ type Point = {
   /** Set on the one card that leads somewhere; see the note on "How to join". */
   href?: string
   cta?: string
+  /** The headline point: spans the full row, above the 3 x 3 grid. */
+  featured?: boolean
 }
 
 const points: Point[] = [
+  {
+    // First and full width because it is the reason the rest exists: when
+    // text costs nothing to generate, a profile proves nothing, and the only
+    // signal left is a person who signs their name to it. Careful with the
+    // claim - an AI model may be a party to a contract (NIP-QW01) and earns a
+    // record the same way; what carries no weight is unsigned volume.
+    icon: HeartHandshake,
+    title: 'No AI slop: work recommended by people you know',
+    desc: 'Generated profiles, reviews and portfolios now cost nothing to make, so volume proves nothing. Nothing reaches you here on volume: a match travels only through your contacts and theirs, along introductions people signed, and it ranks by completed work a counterparty countersigned - never by what anyone wrote about themselves. A model can write a flawless CV; it cannot get a friend of a friend to sign that they worked with it.',
+    tag: 'Trust network, not content',
+    featured: true,
+  },
   {
     icon: ListChecks,
     title: 'Post a need, get a shortlist',
@@ -114,7 +129,9 @@ export function Architecture() {
               <Card
                 key={p.title}
                 {...(p.href ? { href: p.href } : {})}
-                className="group relative block bg-card p-6 transition-colors hover:bg-secondary/60"
+                className={`group relative block bg-card p-6 transition-colors hover:bg-secondary/60${
+                  p.featured ? ' sm:col-span-2 lg:col-span-3 sm:p-8' : ''
+                }`}
               >
                 <div className="flex items-center justify-between">
                   <span className="flex size-10 items-center justify-center rounded-lg border border-border bg-secondary text-primary transition-colors group-hover:border-primary/40">
@@ -122,8 +139,16 @@ export function Architecture() {
                   </span>
                   <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{p.tag}</span>
                 </div>
-                <h3 className="mt-5 text-base font-semibold text-foreground">{p.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{p.desc}</p>
+                <h3
+                  className={`mt-5 font-semibold text-foreground ${p.featured ? 'text-lg sm:text-xl' : 'text-base'}`}
+                >
+                  {p.title}
+                </h3>
+                <p
+                  className={`mt-2 leading-relaxed text-muted-foreground ${p.featured ? 'max-w-3xl text-sm sm:text-base' : 'text-sm'}`}
+                >
+                  {p.desc}
+                </p>
                 {p.cta ? (
                   <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-primary">
                     {p.cta}
