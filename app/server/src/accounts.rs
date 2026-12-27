@@ -30,7 +30,7 @@ use rand::rngs::SysRng;
 use rand::TryRng;
 use sqlx::postgres::{PgPoolOptions, PgRow};
 use sqlx::types::Json;
-use sqlx::{PgPool, Row};
+use sqlx::{AssertSqlSafe, PgPool, Row};
 use unicode_normalization::UnicodeNormalization;
 use uuid::Uuid;
 
@@ -434,9 +434,10 @@ impl AccountStore for PgAccountStore {
     }
 
     async fn by_blind_index(&self, idx: &[u8]) -> Result<Vec<AccountRecord>, AccountError> {
-        let rows = sqlx::query(&format!(
+        // Only the constant ACCOUNT_COLUMNS is formatted in; values are bound.
+        let rows = sqlx::query(AssertSqlSafe(format!(
             "SELECT {ACCOUNT_COLUMNS} FROM accounts WHERE nick_index = $1 ORDER BY created_at LIMIT 5"
-        ))
+        )))
         .bind(idx)
         .fetch_all(&self.pool)
         .await
@@ -445,9 +446,9 @@ impl AccountStore for PgAccountStore {
     }
 
     async fn by_account_id(&self, id: Uuid) -> Result<Option<AccountRecord>, AccountError> {
-        let row = sqlx::query(&format!(
+        let row = sqlx::query(AssertSqlSafe(format!(
             "SELECT {ACCOUNT_COLUMNS} FROM accounts WHERE account_id = $1"
-        ))
+        )))
         .bind(id)
         .fetch_optional(&self.pool)
         .await
@@ -942,6 +943,25 @@ mod tests {
             store.host_servers().await.unwrap(),
             Some(vec!["https://c.example".into()])
         );
+    }
+
+    // The two formatted SELECTs build and reach the pool without a
+    // database: with nothing listening they end in AccountError::Db.
+    #[tokio::test]
+    async fn pg_selects_reach_the_pool() {
+        let pool = PgPoolOptions::new()
+            .acquire_timeout(std::time::Duration::from_millis(500))
+            .connect_lazy("postgres://qw@127.0.0.1:1/qw")
+            .unwrap();
+        let store = PgAccountStore { pool };
+        assert!(matches!(
+            store.by_blind_index(b"idx").await,
+            Err(AccountError::Db(_))
+        ));
+        assert!(matches!(
+            store.by_account_id(Uuid::new_v4()).await,
+            Err(AccountError::Db(_))
+        ));
     }
 
     // Both drivers (schema_guard_tokio's tokio-postgres and sqlx) accept
